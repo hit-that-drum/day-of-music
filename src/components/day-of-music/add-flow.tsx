@@ -1,7 +1,7 @@
 // add-flow.tsx — Add / Log Album: a 3-step modal (find → pick days → rate +
 // note). Step 1 searches the music catalog through the iTunes proxy, resolves
-// a pasted Apple Music album link (use-music-search.ts), or takes a manual
-// entry for music that isn't on Apple Music.
+// a pasted Apple Music album or song link (use-music-search.ts), or takes a
+// manual entry for music that isn't on Apple Music.
 
 "use client";
 
@@ -146,7 +146,12 @@ export function AddFlow({ onClose, onSave, initialDate }: AddFlowProps) {
                       <div className="dom-addflow-result-info">
                         <div className="dom-addflow-result-title">{a.title}</div>
                         <div className="dom-addflow-result-artist">
-                          {a.artist} · {a.year}
+                          {/* A song (from a pasted song link) names its album,
+                              which is listed right below it. */}
+                          {a.artist} ·{" "}
+                          {a.kind === "track" && a.albumTitle
+                            ? t("common.fromAlbum", { title: a.albumTitle })
+                            : a.year}
                         </div>
                       </div>
                       {picked?.id === a.id && <span className="dom-addflow-check">✓</span>}

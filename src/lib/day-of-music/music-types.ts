@@ -28,6 +28,11 @@ export type MusicSearchResult = {
 /** A single selectable track (for logging one track off an album). */
 export type TrackItem = { trackId: number; name: string; artist: string };
 
+/** One song looked up by its track id (/api/music/track — a pasted Apple
+ *  Music song link): the track, and the album it's on, described the way a
+ *  search result describes an album. */
+export type TrackDetail = { track: TrackItem; album: MusicSearchResult };
+
 /** An album's full metadata plus its tracklist. */
 export type AlbumDetail = {
   id: string;

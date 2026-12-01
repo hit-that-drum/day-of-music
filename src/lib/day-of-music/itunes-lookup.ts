@@ -37,6 +37,9 @@ export type ITunesRow = {
   collectionId?: number;
   trackId?: number;
   artistName?: string;
+  /** On a song row: the album's artist, when it isn't the song's (a
+   *  compilation's "Various Artists"). */
+  collectionArtistName?: string;
   collectionName?: string;
   trackName?: string;
   trackCensoredName?: string;
