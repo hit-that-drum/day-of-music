@@ -401,11 +401,11 @@ export const MESSAGES = {
   "addflow.readingLink": { en: "Reading link…", ko: "링크 읽는 중…", ja: "リンクを読み込み中…", zh: "正在读取链接…", es: "Leyendo el enlace…" },
   "addflow.searching": { en: "Searching…", ko: "검색 중…", ja: "検索中…", zh: "搜索中…", es: "Buscando…" },
   "addflow.linkError": {
-    en: "Couldn't read that link. Make sure it's an Apple Music album URL.",
-    ko: "링크를 읽지 못했어요. Apple Music 앨범 URL인지 확인해 주세요.",
-    ja: "リンクを読み込めませんでした。Apple Music のアルバム URL かご確認ください。",
-    zh: "无法读取该链接。请确认是 Apple Music 专辑网址。",
-    es: "No se pudo leer el enlace. Asegúrate de que sea una URL de álbum de Apple Music.",
+    en: "Couldn't read that link. Make sure it's an Apple Music album or song URL.",
+    ko: "링크를 읽지 못했어요. Apple Music 앨범이나 곡 URL인지 확인해 주세요.",
+    ja: "リンクを読み込めませんでした。Apple Music のアルバムまたは曲の URL かご確認ください。",
+    zh: "无法读取该链接。请确认是 Apple Music 专辑或歌曲网址。",
+    es: "No se pudo leer el enlace. Asegúrate de que sea una URL de álbum o canción de Apple Music.",
   },
   "addflow.noMatches": {
     en: "No matches. Try a different query.",
