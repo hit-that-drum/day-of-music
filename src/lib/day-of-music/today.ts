@@ -1,7 +1,8 @@
 // today.ts — "today" as the listener sees it, shared by the server page and
 // the client board. The server has no clock in the listener's zone, so the
 // client leaves its IANA zone in a cookie and the server formats its own
-// clock in that zone. Plain helpers, no React, so app/week/page.tsx (a server
+// clock in that zone; the board then keeps watching for the day to turn
+// (subscribeToday). Plain helpers, no React, so app/week/page.tsx (a server
 // component) can import this too.
 
 /** Cookie carrying the browser's IANA time zone (e.g. "Asia/Seoul"). Not a
@@ -59,4 +60,31 @@ export function rememberTimeZone(): void {
   } catch {
     /* Intl unavailable or cookies refused — the server keeps its own zone */
   }
+}
+
+/** How often an open page re-reads the date — so it rolls over within a
+ *  minute of midnight. A timer set for midnight itself could fire hours late:
+ *  timers stall while a laptop sleeps or a background tab is throttled. */
+const TODAY_CHECK_MS = 60_000;
+
+/** Client only: a useSyncExternalStore subscribe for the listener's date. Calls
+ *  `onChange` whenever the day may have turned — every minute, and right away
+ *  when the page comes back: shown again, focused, or restored from the
+ *  back/forward cache (a phone or laptop can resume a page days later). The
+ *  store then re-reads the date and re-renders only if it changed. Returns the
+ *  unsubscribe. */
+export function subscribeToday(onChange: () => void): () => void {
+  const onShown = () => {
+    if (document.visibilityState === "visible") onChange();
+  };
+  const timer = setInterval(onChange, TODAY_CHECK_MS);
+  document.addEventListener("visibilitychange", onShown);
+  window.addEventListener("focus", onChange);
+  window.addEventListener("pageshow", onChange);
+  return () => {
+    clearInterval(timer);
+    document.removeEventListener("visibilitychange", onShown);
+    window.removeEventListener("focus", onChange);
+    window.removeEventListener("pageshow", onChange);
+  };
 }
