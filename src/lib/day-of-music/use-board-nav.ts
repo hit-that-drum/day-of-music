@@ -34,12 +34,12 @@ export function stepMonth(cur: Date, dir: -1 | 1): Date {
 }
 
 export function useBoardNav(today: Date, splitByMonth: boolean) {
-  // null means "follow today": the board opens on today's week and still
-  // tracks it if the post-hydration correction moves today (first visit from a
-  // zone a day ahead of the server, across a week boundary). Once the user has
-  // navigated, the page they picked stays put — including a navigation that
-  // beats the correction (a click replayed during hydration), which keeps the
-  // server's week.
+  // null means "follow today": the board opens on today's week and keeps
+  // tracking it when today moves — the post-hydration correction (first visit
+  // from a zone a day ahead of the server, across a week boundary), or midnight
+  // in a page left open. Once the user has navigated, the page they picked
+  // stays put — including a navigation that beats the correction (a click
+  // replayed during hydration), which keeps the server's week.
   const [pickedAnchor, setAnchor] = useState<Date | null>(null);
   const anchor = pickedAnchor ?? today;
 

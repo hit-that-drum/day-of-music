@@ -28,7 +28,7 @@ import {
   makeSessionFlagStore,
   useStore,
 } from "@/lib/day-of-music/local-store";
-import { rememberTimeZone } from "@/lib/day-of-music/today";
+import { rememberTimeZone, subscribeToday } from "@/lib/day-of-music/today";
 import { useAuth } from "@/lib/day-of-music/auth-provider";
 import { useBoardNav } from "@/lib/day-of-music/use-board-nav";
 import { AddFlow, type NewEntry } from "@/components/day-of-music/add-flow";
@@ -61,15 +61,13 @@ import { WeeklyGrid } from "@/components/day-of-music/weekly-grid";
 // tweaks: the server snapshot is what the HTML was built from, so hydration
 // matches by construction, and the browser's date replaces it in a re-render
 // right after hydration (after first paint) — a visible correction only when
-// the two disagree. Cached like the old constant, so an open tab still doesn't
-// roll over at midnight. A string, not a Date, so the snapshot keeps a stable
-// identity across renders.
-let localTodayKey: string | null = null;
-
-function getLocalTodayKey(): string {
-  if (localTodayKey === null) localTodayKey = fmtDate(new Date());
-  return localTodayKey;
-}
+// the two disagree. Read afresh every time, never kept: a page left open, or a
+// board shown again without a reload (signed out after an idle hour, signed
+// back in the next day), must not stay on the day the page was loaded — and
+// subscribeToday makes the board look again whenever the day may have turned.
+// A string, not a Date, so an unchanged day compares equal and re-renders
+// nothing.
+const getLocalTodayKey = () => fmtDate(new Date());
 
 // Snapshot fns for the blocked-storage probe — module-level so their identity
 // is stable across renders (useSyncExternalStore resubscribes when it changes).
@@ -111,10 +109,11 @@ export function DayOfMusicApp({
 
   // Persisted across reloads via localStorage (see lib/day-of-music/tweaks.ts).
   const tweaks = useTweaks();
-  // Server value during SSR + hydration, the browser's own date after mount
-  // (see the store above). The server snapshot closes over the prop; only the
-  // `subscribe` identity matters for resubscribing, so an inline arrow is fine.
-  const todayKey = useSyncExternalStore(subscribeNever, getLocalTodayKey, () => initialToday);
+  // Server value during SSR + hydration, the browser's own date after mount and
+  // from then on (see the store above). The server snapshot closes over the
+  // prop; only the `subscribe` identity matters for resubscribing, so an inline
+  // arrow is fine.
+  const todayKey = useSyncExternalStore(subscribeToday, getLocalTodayKey, () => initialToday);
   // As a Date — local midnight, like every day cell — for the cells' "is this
   // day in the future" comparison and the nav helpers. Memoised on the key so
   // everything derived from it keeps a stable identity.
