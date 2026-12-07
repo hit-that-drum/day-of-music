@@ -330,6 +330,7 @@ export const MESSAGES = {
   "action.remove": { en: "Remove", ko: "삭제", ja: "削除", zh: "移除", es: "Quitar" },
   "action.move": { en: "Move", ko: "이동", ja: "移動", zh: "移动", es: "Mover" },
   "action.swap": { en: "Swap", ko: "바꾸기", ja: "入れ替える", zh: "交换", es: "Intercambiar" },
+  "action.switch": { en: "Switch", ko: "바꾸기", ja: "切り替える", zh: "切换", es: "Cambiar" },
 
   // ── Shared field labels (Add flow · Day detail) ─────────────────────────
   "field.title": { en: "Title", ko: "제목", ja: "タイトル", zh: "标题", es: "Título" },
@@ -556,6 +557,34 @@ export const MESSAGES = {
     zh: "此专辑没有曲目列表。",
     es: "No hay lista de pistas para este álbum.",
   },
+  // Tracklist switching (detail-tracklist.tsx): the day's entry becomes a
+  // track of its album, or the album a track is on.
+  "daydetail.tracksHint": {
+    en: "Pick a track to switch this day's entry to it",
+    ko: "곡을 누르면 이 날 기록을 그 곡으로 바꿀 수 있어요",
+    ja: "曲を選ぶと、この日の記録をその曲に切り替えられます",
+    zh: "选择曲目即可将这天的记录切换为该曲目",
+    es: "Elige una pista para cambiar el registro de este día por ella",
+  },
+  "daydetail.switchToAlbum": { en: "Switch to the whole album", ko: "앨범 전체로 바꾸기", ja: "アルバム全体に切り替える", zh: "切换为整张专辑", es: "Cambiar al álbum completo" },
+  "daydetail.loadingAlbumTracks": { en: "Loading the album's tracks…", ko: "수록 앨범의 곡 목록을 불러오는 중…", ja: "収録アルバムの曲を読み込み中…", zh: "正在加载所属专辑的曲目…", es: "Cargando las pistas del álbum…" },
+  "daydetail.currentTrack": { en: "This entry", ko: "지금 기록", ja: "この記録", zh: "当前记录", es: "Este registro" },
+  "daydetail.confirmTrack": {
+    en: "Switch the {date} entry to the track 〈{title}〉? The rating and note stay.",
+    ko: "{date} 기록을 〈{title}〉 곡으로 바꿀까요? 별점·메모는 그대로예요.",
+    ja: "{date}の記録を曲〈{title}〉に切り替えますか？評価とメモはそのままです。",
+    zh: "将 {date} 的记录切换为单曲〈{title}〉？评分和备注保持不变。",
+    es: "¿Cambiar el registro del {date} por la pista 〈{title}〉? La valoración y la nota se mantienen.",
+  },
+  "daydetail.confirmAlbum": {
+    en: "Switch the {date} entry to the album 〈{title}〉? The rating and note stay.",
+    ko: "{date} 기록을 〈{title}〉 앨범으로 바꿀까요? 별점·메모는 그대로예요.",
+    ja: "{date}の記録をアルバム〈{title}〉に切り替えますか？評価とメモはそのままです。",
+    zh: "将 {date} 的记录切换为专辑〈{title}〉？评分和备注保持不变。",
+    es: "¿Cambiar el registro del {date} por el álbum 〈{title}〉? La valoración y la nota se mantienen.",
+  },
+  "daydetail.loadingTrack": { en: "Loading the track…", ko: "곡 정보를 불러오는 중…", ja: "曲の情報を読み込み中…", zh: "正在加载曲目信息…", es: "Cargando la pista…" },
+  "daydetail.trackNotFound": { en: "Couldn't load this track.", ko: "이 곡 정보를 불러오지 못했어요.", ja: "この曲の情報を読み込めませんでした。", zh: "无法加载此曲目。", es: "No se pudo cargar esta pista." },
   "daydetail.loggedOn": { en: "Logged on", ko: "기록한 날", ja: "記録した日", zh: "记录日期", es: "Registrado el" },
   "daydetail.notePlaceholder": { en: "Write a note…", ko: "메모 작성…", ja: "メモを書く…", zh: "写点备注…", es: "Escribe una nota…" },
   "daydetail.saved": { en: "Saved ✓", ko: "저장됨 ✓", ja: "保存しました ✓", zh: "已保存 ✓", es: "Guardado ✓" },
@@ -862,8 +891,10 @@ export const MESSAGES = {
   // The removal is rolled back, so the entry is on the board again.
   "toast.removeFailed": { en: "Couldn't remove it — it's back on the board", ko: "삭제하지 못했어요 — 보드에 다시 표시했어요", ja: "削除できませんでした — ボードに戻しました", zh: "无法移除——已恢复到看板上", es: "No se pudo quitar: vuelve a estar en el tablero" },
 
-  // ── Toasts (move / swap from Day Detail) ───────────────────────────────
+  // ── Toasts (edit / move / swap / switch from Day Detail) ───────────────
   "toast.updated": { en: "Entry updated", ko: "기록을 수정했어요", ja: "記録を更新しました", zh: "记录已更新", es: "Registro actualizado" },
+  "toast.switchedToTrack": { en: "Switched to the track 〈{title}〉", ko: "〈{title}〉 곡으로 바꿨어요", ja: "曲〈{title}〉に切り替えました", zh: "已切换为单曲〈{title}〉", es: "Cambiado a la pista 〈{title}〉" },
+  "toast.switchedToAlbum": { en: "Switched to the album 〈{title}〉", ko: "〈{title}〉 앨범으로 바꿨어요", ja: "アルバム〈{title}〉に切り替えました", zh: "已切换为专辑〈{title}〉", es: "Cambiado al álbum 〈{title}〉" },
   "toast.moved": { en: "Moved to {date}", ko: "{date}로 옮겼어요", ja: "{date}に移動しました", zh: "已移到 {date}", es: "Movido al {date}" },
   "toast.swapped": { en: "Swapped with 〈{title}〉 · now on {date}", ko: "〈{title}〉하고 자리를 바꿨어요 · {date}", ja: "〈{title}〉と入れ替えました · {date}", zh: "已与〈{title}〉交换 · {date}", es: "Intercambiado con 〈{title}〉 · ahora el {date}" },
   "toast.moveFailed": { en: "Couldn't move it — check the board", ko: "옮기지 못했어요 — 보드를 확인해 주세요", ja: "移動できませんでした — ボードを確認してください", zh: "无法移动 — 请检查日历", es: "No se pudo mover — revisa el tablero" },

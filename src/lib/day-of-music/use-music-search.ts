@@ -5,7 +5,7 @@
 // single track. A new query resets both.
 
 import { useEffect, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 
 import type { Album } from "@/lib/day-of-music/data";
 import {
@@ -27,6 +27,20 @@ const PAGE = 12;
 // Catalog answers barely change within a session; refetching them only spends
 // the iTunes rate limit.
 const MUSIC_STALE_TIME = 5 * 60 * 1000;
+
+/** One album's lookup (tracklist + track ids) as a query, so the Add flow's
+ *  expanded result and Day Detail's Tracklist share one cache entry per album
+ *  and store. Disabled without an id. A failed lookup (null) is stale at once:
+ *  the next look at that album tries again instead of showing the failure for
+ *  the rest of MUSIC_STALE_TIME. */
+export function albumDetailQuery(id: string | null, country: string) {
+  return queryOptions({
+    queryKey: ["album-detail", id, country],
+    queryFn: () => fetchAlbumDetail(id!, { country }),
+    enabled: Boolean(id),
+    staleTime: (query) => (query.state.data === null ? 0 : MUSIC_STALE_TIME),
+  });
+}
 
 function useDebounced(value: string, delayMs: number): string {
   const [debounced, setDebounced] = useState(value);
@@ -108,12 +122,7 @@ export function useMusicSearch(country: string): MusicSearch {
   const urlLookup = pastedLink?.kind === "track" ? urlTrack : urlAlbum;
 
   // Tracklist of the expanded album, for picking a single track.
-  const expanded = useQuery({
-    queryKey: ["album-detail", expandedId, country],
-    queryFn: () => fetchAlbumDetail(expandedId!, { country }),
-    enabled: Boolean(expandedId),
-    staleTime: MUSIC_STALE_TIME,
-  });
+  const expanded = useQuery(albumDetailQuery(expandedId, country));
 
   const allResults = useMemo(() => {
     // Pasted-link mode: a resolved album (or nothing yet) — or for a song, the

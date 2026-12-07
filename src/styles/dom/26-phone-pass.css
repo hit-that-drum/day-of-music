@@ -267,6 +267,14 @@
     width: 44px;
     height: 44px;
   }
+  /* Day Detail's switchable tracklist rows; their switch question drops the
+     indent under the number column, which a 343px column can't spare. */
+  button.dom-track-row {
+    min-height: 44px;
+  }
+  .dom-switch-confirm {
+    padding-left: 8px;
+  }
 
   /* iOS Safari zooms the whole page when a focused field's text is under 16px,
      and the user has to pinch back out. Every input the app shows on a phone
