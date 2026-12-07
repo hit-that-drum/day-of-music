@@ -1,7 +1,9 @@
 // add-flow.tsx — Add / Log Album: a 3-step modal (find → pick days → rate +
 // note). Step 1 searches the music catalog through the iTunes proxy, resolves
 // a pasted Apple Music album or song link (use-music-search.ts), or takes a
-// manual entry for music that isn't on Apple Music.
+// manual entry for music that isn't on Apple Music. Day Detail reopens it two
+// ways: Replace album (all three steps, on the entry's day) and Edit (the
+// entry's album kept: days → rating + note, filled in from the entry).
 
 "use client";
 
@@ -21,8 +23,10 @@ import {
   albumFromTrack,
   type AlbumDetail,
 } from "@/lib/day-of-music/music-search";
+import { dayConflict } from "@/lib/day-of-music/entry-edit";
 import { readManualArtwork } from "@/lib/day-of-music/manual-artwork";
 import { useCountry } from "@/lib/day-of-music/profile";
+import { useJournal } from "@/lib/day-of-music/use-journal";
 import { useDateNames, useT } from "@/lib/day-of-music/i18n";
 import { useMusicSearch } from "@/lib/day-of-music/use-music-search";
 import { Cover } from "@/components/day-of-music/cover";
@@ -55,13 +59,23 @@ type AddFlowProps = {
   onSave: (entry: NewEntry) => void;
   /** The day the flow opens on (YYYY-MM-DD), selected in the day picker. */
   initialDate: string;
+  /** Replace album: initialDate's entry is the one being replaced, so the
+   *  days step doesn't warn about it. */
+  replacing?: boolean;
+  /** Edit: the entry logged on initialDate. The flow opens on the days step
+   *  with its album, rating and note; the caller decides what a save writes
+   *  (lib/day-of-music/entry-edit.ts). Read once, on open. */
+  editing?: Album;
 };
 
-export function AddFlow({ onClose, onSave, initialDate }: AddFlowProps) {
+export function AddFlow({ onClose, onSave, initialDate, replacing, editing }: AddFlowProps) {
   const t = useT();
   const names = useDateNames();
-  const [step, setStep] = useState<Step>(1);
-  const [picked, setPicked] = useState<Album | null>(null);
+  const { albumsByDate } = useJournal();
+  // Editing skips the album step: it shows as step 1 of 2.
+  const firstStep: Step = editing ? 2 : 1;
+  const [step, setStep] = useState<Step>(firstStep);
+  const [picked, setPicked] = useState<Album | null>(editing ?? null);
   // Days to log on. Multiple days can be selected so the same album is logged
   // across several dates at once.
   const [selectedDates, setSelectedDates] = useState<Set<string>>(
@@ -70,8 +84,14 @@ export function AddFlow({ onClose, onSave, initialDate }: AddFlowProps) {
   // The day whose week is currently shown in the picker. Independent of the
   // selection so the user can navigate weeks and pick days across them.
   const [weekAnchor, setWeekAnchor] = useState(initialDate);
-  const [rating, setRating] = useState(0);
-  const [note, setNote] = useState("");
+  const [rating, setRating] = useState(editing?.rating ?? 0);
+  const [note, setNote] = useState(editing?.note ?? "");
+  // What a save would overwrite on the picked days: the entry this flow is
+  // about (edited or replaced) never counts.
+  const conflict = dayConflict(selectedDates, albumsByDate, {
+    ownDate: editing || replacing ? initialDate : undefined,
+    editing: Boolean(editing),
+  });
 
   function toggleDate(k: string) {
     setSelectedDates((prev) => {
@@ -105,16 +125,24 @@ export function AddFlow({ onClose, onSave, initialDate }: AddFlowProps) {
   const weekStart = useMemo(() => startOfWeek(parseDate(weekAnchor)), [weekAnchor]);
   const pickerDays = useMemo(() => weekDays(weekStart), [weekStart]);
 
+  // The step as the header counts it: an edit has no album step.
+  const shownStep = step - firstStep + 1;
+  const totalSteps = 3 - firstStep + 1;
+
   return (
-    <Modal label={t("addflow.modalLabel")} onClose={onClose}>
+    <Modal label={t(editing ? "addflow.editModalLabel" : "addflow.modalLabel")} onClose={onClose}>
       <div className="dom-modal-panel dom-addflow">
-        <div className="dom-addflow-eyebrow">{t("addflow.eyebrow")}</div>
-        <h1 className="dom-addflow-title">{t("addflow.step", { step })}</h1>
+        <div className="dom-addflow-eyebrow">
+          {t(editing ? "addflow.editEyebrow" : "addflow.eyebrow")}
+        </div>
+        <h1 className="dom-addflow-title">
+          {t("addflow.step", { step: shownStep, total: totalSteps })}
+        </h1>
 
         <div className="dom-addflow-progress">
           <div
             className="dom-addflow-progress-fill"
-            style={{ width: `${(step / 3) * 100}%` }}
+            style={{ width: `${(shownStep / totalSteps) * 100}%` }}
           />
         </div>
 
@@ -235,12 +263,18 @@ export function AddFlow({ onClose, onSave, initialDate }: AddFlowProps) {
             <div className="dom-addflow-datestack">
               {pickerDays.map((d) => {
                 const k = fmtDate(d);
+                // A dot marks a day that already holds an entry, as in the
+                // detail's date picker; the full date names it for AT.
+                const logged = albumsByDate[k];
+                const label = `${names.monthDayShort(d)}, ${names.weekdayShort(d)}`;
                 return (
                   <button
                     key={k}
                     className="dom-addflow-date"
                     data-active={selectedDates.has(k) ? "1" : "0"}
+                    data-logged={logged ? "1" : "0"}
                     aria-pressed={selectedDates.has(k)}
+                    aria-label={logged ? t("aria.dayLogged", { date: label, title: logged.title }) : label}
                     onClick={() => toggleDate(k)}
                   >
                     <span className="dom-addflow-date-num">{d.getDate()}</span>
@@ -256,6 +290,21 @@ export function AddFlow({ onClose, onSave, initialDate }: AddFlowProps) {
                       date: formatDisplayDate([...selectedDates][0], country),
                     })
                   : t("addflow.daysSelected", { count: selectedDates.size })}
+              </div>
+            )}
+            {conflict && (
+              <div className="dom-addflow-warn" role="status">
+                {conflict.kind === "swap"
+                  ? t("addflow.willSwap", {
+                      title: conflict.day.title,
+                      date: formatDisplayDate(conflict.day.date, country),
+                    })
+                  : conflict.days.length === 1
+                    ? t("addflow.willReplaceOne", {
+                        title: conflict.days[0].title,
+                        date: formatDisplayDate(conflict.days[0].date, country),
+                      })
+                    : t("addflow.willReplaceMany", { count: conflict.days.length })}
               </div>
             )}
             {picked && (
@@ -293,7 +342,7 @@ export function AddFlow({ onClose, onSave, initialDate }: AddFlowProps) {
         )}
 
         <div className="dom-addflow-actions">
-          {step > 1 ? (
+          {step > firstStep ? (
             <Button variant="ghost" onClick={() => setStep(step === 3 ? 2 : 1)}>
               ← {t("action.back")}
             </Button>
@@ -335,7 +384,7 @@ export function AddFlow({ onClose, onSave, initialDate }: AddFlowProps) {
                 onClose();
               }}
             >
-              {t("addflow.saveEntry")}
+              {t(editing ? "addflow.saveChanges" : "addflow.saveEntry")}
             </Button>
           )}
         </div>

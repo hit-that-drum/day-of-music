@@ -20,8 +20,9 @@ import { fmtDate, formatDisplayDate, parseDate, type Album } from "@/lib/day-of-
 import { AESTHETICS, themeStyleVars } from "@/lib/day-of-music/appearance";
 import { useCountry } from "@/lib/day-of-music/profile";
 import { useT } from "@/lib/day-of-music/i18n";
+import { planEntryEdit } from "@/lib/day-of-music/entry-edit";
 import type { JournalAlbum } from "@/lib/day-of-music/journal";
-import { useJournal } from "@/lib/day-of-music/use-journal";
+import { useJournal, type EntryPatch } from "@/lib/day-of-music/use-journal";
 import { useActiveTheme } from "@/lib/day-of-music/themes";
 import {
   isLocalStorageAvailable,
@@ -83,13 +84,15 @@ const getStorageBlockedServer = () => false;
 const guestBannerDismissed = makeSessionFlagStore("dom.guestBanner.dismissed.v1");
 
 // The overlay open over the board — one at a time: opening one replaces the
-// other. Day Detail holds its slot and the album it opened on (not a copy):
-// the album is read from the journal on every render, and a different album
-// later logged on that date won't reopen it. The Add flow always opens on a
-// day — an empty cell's, or the replaced entry's.
+// other. Day Detail and Edit hold their slot and the album they opened on (not
+// a copy): the album is read from the journal on every render, and a different
+// album later logged on that date won't reopen it. The Add flow always opens
+// on a day — an empty cell's, or the replaced entry's.
 type Overlay =
   | { kind: "detail"; date: string; albumId: string }
   | { kind: "add"; date: string; /** Saving replaces this day's entry. */ replaceTarget?: string }
+  /** Day Detail's Edit: the Add flow on the entry's days step, album kept. */
+  | { kind: "edit"; date: string; albumId: string }
   | { kind: "share" | "monthShare" | "bestOf" | "bestOfMonth" | "more" };
 
 export function DayOfMusicApp({
@@ -128,12 +131,15 @@ export function DayOfMusicApp({
   // The Tweaks popover isn't a modal overlay: it sits beside the board.
   const [showTweaks, setShowTweaks] = useState(false);
 
-  // Day Detail's album, read live from the journal: an edit, an enrichment or
-  // a rolled-back write shows at once, and a slot emptied under it (another
-  // device, a refetch) closes it rather than showing a stale copy.
-  const slotAlbum = overlay?.kind === "detail" ? albumsByDate[overlay.date] : undefined;
-  const openAlbum =
-    overlay?.kind === "detail" && slotAlbum?.id === overlay.albumId ? slotAlbum : undefined;
+  // Day Detail's album (and the one an Edit is open on), read live from the
+  // journal: an edit, an enrichment or a rolled-back write shows at once, and
+  // a slot emptied under it (another device, a refetch) closes it rather than
+  // showing a stale copy.
+  const entryOverlay = overlay?.kind === "detail" || overlay?.kind === "edit" ? overlay : null;
+  const slotAlbum = entryOverlay ? albumsByDate[entryOverlay.date] : undefined;
+  const entryAlbum = entryOverlay && slotAlbum?.id === entryOverlay.albumId ? slotAlbum : undefined;
+  const openAlbum = overlay?.kind === "detail" ? entryAlbum : undefined;
+  const editAlbum = overlay?.kind === "edit" ? entryAlbum : undefined;
 
   // Leave the browser's zone in a cookie so the next server render can start
   // from the listener's date instead of its own (no post-hydration correction).
@@ -190,14 +196,16 @@ export function DayOfMusicApp({
     [removeSlot, t],
   );
 
-  // Reschedule from Day Detail. Same write path as drag-and-drop (moveSlot),
-  // with feedback: the modal closes, the board follows the entry when a board
-  // is showing, and the toast names where it went (a swap names the album that
-  // took its place). moveSlot stages the cache synchronously (only its writes
-  // queue behind earlier moves' writes) and resolves false only after a
-  // rejected write restored the two slots.
+  // Reschedule from Day Detail — its date field, or an Edit saved with one
+  // other day (which also carries the edited rating / note as `patch`). Same
+  // write path as drag-and-drop (moveSlot), with feedback: the modal closes,
+  // the board follows the entry when a board is showing, and the toast names
+  // where it went (a swap names the album that took its place). moveSlot
+  // stages the cache synchronously (only its writes queue behind earlier
+  // moves' writes) and resolves false only after a rejected write restored the
+  // two slots.
   const handleMove = useCallback(
-    (from: string, to: string) => {
+    (from: string, to: string, patch?: EntryPatch) => {
       if (from === to) return;
       // The slot can vanish under an open modal (removed on another device, or
       // a refetch dropped it). Nothing to stage → report it, don't celebrate.
@@ -207,7 +215,7 @@ export function DayOfMusicApp({
         return;
       }
       const displaced = albumsByDate[to];
-      const settled = moveSlot(from, to);
+      const settled = moveSlot(from, to, patch);
       // Closed, not left open on `from`: a swap puts another album there.
       setOverlay(null);
       if (screen === "week" || screen === "month") setAnchor(parseDate(to));
@@ -271,6 +279,44 @@ export function DayOfMusicApp({
       });
     },
     [logAlbum, replaceTarget, removeSlot, country, t],
+  );
+
+  // Edit: the Add flow on the entry's days step, with its album, rating and
+  // note (Day Detail's footer).
+  const handleEdit = useCallback((album: Album) => {
+    setOverlay({ kind: "edit", date: album.date, albumId: album.id });
+  }, []);
+
+  // Saving an Edit — what each choice of days becomes is in entry-edit.ts. The
+  // album is the live one, not the copy the flow opened with, so an
+  // enrichment that landed while it was open isn't written back over.
+  const handleEditSave = useCallback(
+    (entry: NewEntry) => {
+      if (!editAlbum) return;
+      const from = editAlbum.date;
+      const { rating, note } = entry;
+      const plan = planEntryEdit(from, entry.dates);
+      if (plan.kind === "update") {
+        if (rating === editAlbum.rating && note === editAlbum.note) return;
+        updateSlot(from, { rating, note });
+        toast.success(t("toast.updated"));
+        return;
+      }
+      if (plan.kind === "move") {
+        handleMove(from, plan.to, { rating, note });
+        return;
+      }
+      logAlbum(editAlbum, { dates: plan.days, rating, note });
+      if (plan.dropOriginal) {
+        removeSlot(from);
+        // Gone from the day it was on: follow it, as a move does.
+        if (screen === "week" || screen === "month") setAnchor(parseDate(plan.days[0]));
+      }
+      toast.success(t("toast.updated"), {
+        description: t("toast.loggedDaysDesc", { count: plan.days.length, rating: rating || "—" }),
+      });
+    },
+    [editAlbum, updateSlot, handleMove, logAlbum, removeSlot, screen, setAnchor, t],
   );
 
   // Everyone can use the board. Guests (configured auth, no session) work
@@ -399,12 +445,26 @@ export function DayOfMusicApp({
           onMove={handleMove}
           onEnrich={enrichSlot}
           onRemove={handleRemove}
+          onEdit={handleEdit}
           onReplace={handleReplace}
           onNavigate={handleNavigate}
         />
       )}
       {overlay?.kind === "add" && (
-        <AddFlow onClose={closeOverlay} onSave={handleSave} initialDate={overlay.date} />
+        <AddFlow
+          onClose={closeOverlay}
+          onSave={handleSave}
+          initialDate={overlay.date}
+          replacing={Boolean(overlay.replaceTarget)}
+        />
+      )}
+      {editAlbum && (
+        <AddFlow
+          onClose={closeOverlay}
+          onSave={handleEditSave}
+          initialDate={editAlbum.date}
+          editing={editAlbum}
+        />
       )}
       {overlay?.kind === "share" && (
         <ShareCard

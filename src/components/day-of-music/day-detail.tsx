@@ -39,6 +39,9 @@ type DayDetailProps = {
   onEnrich: (date: string, patch: Partial<Album>) => void;
   /** Delete the slot on this date. */
   onRemove: (date: string) => void;
+  /** Edit this entry's days, rating and note (reopens the Add flow on its
+   *  days step, keeping the album). */
+  onEdit: (album: Album) => void;
   /** Swap which album is logged on this day (reopens search, keeps the date). */
   onReplace: (album: Album) => void;
   /** Show the entry logged on `date` instead (the ← / → arrows). */
@@ -137,6 +140,7 @@ function DayDetailPanel({
   onMove,
   onEnrich,
   onRemove,
+  onEdit,
   onReplace,
   tab,
   onTab,
@@ -590,9 +594,21 @@ function DayDetailPanel({
         )}
 
         <div className="dom-detail-actions">
-          <Button variant="ghost" onClick={() => onReplace(album)}>
-            {t("daydetail.replaceAlbum")}
-          </Button>
+          <div className="dom-detail-actions-main">
+            {/* Edit opens a fresh form from the saved entry, so it waits for
+                an unsaved note or info edit here, like the ← / → steps. */}
+            <Button
+              variant="ghost"
+              disabled={unsaved}
+              title={unsaved ? t("daydetail.saveBeforeEdit") : undefined}
+              onClick={() => onEdit(album)}
+            >
+              {t("daydetail.edit")}
+            </Button>
+            <Button variant="ghost" onClick={() => onReplace(album)}>
+              {t("daydetail.replaceAlbum")}
+            </Button>
+          </div>
           {confirmRemove ? (
             <span className="dom-confirm">
               <span className="dom-confirm-q">{t("daydetail.removeConfirm")}</span>

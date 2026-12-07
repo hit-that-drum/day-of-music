@@ -52,6 +52,9 @@ import { useT } from "@/lib/day-of-music/i18n";
 import { getSupabaseBrowserClient, runQuery } from "@/lib/supabase/client";
 
 type PatchMap = Record<string, JournalPatch>;
+/** The entry's own fields a move may change on the way (album metadata is
+ *  the pool's, which a swap doesn't stage). */
+export type EntryPatch = Partial<Pick<Album, "rating" | "note">>;
 // Mutation variables. An upsert fills one or more (theme, album.date) slots of
 // one theme, so the same album logged on several days is a single request.
 // `optimistic: false` lets a multi-write caller (moveSlot) own the cache update
@@ -87,9 +90,11 @@ type JournalContextValue = {
   /** Update the slot at `date` while keeping the same album id/date. */
   updateSlot: (date: string, patch: Partial<Album>) => void;
   /** Move (or swap) the album between two dates within the active theme.
-   *  Resolves true once the writes settle (or there was nothing to do), false
-   *  when a write was rejected and the cache snapshot was restored. Never rejects. */
-  moveSlot: (fromDate: string, toDate: string) => Promise<boolean>;
+   *  `patch` changes the moved entry's rating / note in the same writes (Day
+   *  Detail's Edit), never the album it swaps with. Resolves true once the
+   *  writes settle (or there was nothing to do), false when a write was
+   *  rejected and the cache snapshot was restored. Never rejects. */
+  moveSlot: (fromDate: string, toDate: string, patch?: EntryPatch) => Promise<boolean>;
   /** Clear the slot at `date`. */
   removeSlot: (date: string) => void;
   /** Enrich the album in the slot at `date` (tracklist/release date). */
@@ -431,7 +436,7 @@ export function JournalProvider({ children }: { children: ReactNode }) {
   // one JournalProvider per app, and the compiler lint rejects a ref or a
   // useState holder mutated from a callback that is handed out via context.
   const moveSlot = useCallback<JournalContextValue["moveSlot"]>(
-    (fromDate, toDate) => {
+    (fromDate, toDate, patch) => {
       if (fromDate === toDate) return Promise.resolve(true);
 
       // Resolve both slots from the cache as it stands NOW — a move staged
@@ -440,8 +445,10 @@ export function JournalProvider({ children }: { children: ReactNode }) {
         entries: [],
         albums: [],
       };
-      const a = slotAlbum(base, theme, fromDate, poolById);
-      if (!a) return Promise.resolve(false);
+      const found = slotAlbum(base, theme, fromDate, poolById);
+      if (!found) return Promise.resolve(false);
+      // Staged and written with the patch; the rollback restores `base`.
+      const a = patch ? { ...found, ...patch } : found;
       const b = slotAlbum(base, theme, toDate, poolById);
 
       // Drop both slots in this theme, then re-add them swapped.
