@@ -203,6 +203,79 @@
   font-size: 11px;
   color: var(--ink3);
 }
+/* Tracklist rows that can become the day's entry (detail-tracklist.tsx). The
+   list hangs 8px into the column's padding on both sides, so a row's
+   highlight has room around the text while the text stays aligned. */
+.dom-tracks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dom-tracks-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.dom-tracks-hint {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  color: var(--ink3);
+}
+.dom-tracklist[data-switch="1"] {
+  margin-inline: -8px;
+}
+.dom-tracklist[data-switch="1"] li {
+  display: block;
+  padding: 0;
+}
+.dom-track-row {
+  display: grid;
+  grid-template-columns: 36px 1fr auto;
+  gap: 10px;
+  align-items: baseline;
+  align-content: center;
+  width: 100%;
+  padding: 10px 8px;
+  text-align: left;
+}
+button.dom-track-row {
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+button.dom-track-row:hover {
+  background-color: var(--chip);
+}
+button.dom-track-row[aria-expanded="true"] {
+  background-color: color-mix(in oklab, var(--accent) 12%, transparent);
+}
+/* The logged track, in its album's list. */
+.dom-track-current {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+}
+/* The switch question: under the picked row, lined up with the track names
+   (8px row inset + 36px number column + 10px gap); under the album button,
+   flush with the hint. */
+.dom-switch-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 2px 8px 12px 54px;
+}
+/* The question (and the save-first hint) take a line each, so the two
+   buttons always wrap together instead of Cancel alone. */
+.dom-switch-confirm > .dom-confirm-q,
+.dom-switch-confirm > .dom-edit-hint {
+  flex-basis: 100%;
+}
+.dom-tracks > .dom-switch-confirm {
+  padding: 0 0 4px;
+}
 .dom-info-row {
   display: grid;
   grid-template-columns: 140px 1fr;

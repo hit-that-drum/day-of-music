@@ -177,6 +177,14 @@ export function albumFromTrack(d: TrackAlbum, track: TrackItem): Album {
   };
 }
 
+/** The single track an entry's id names — albumFromTrack's "itrack-<collection
+ *  id>-<track id>": the album to look it up on, and the track on it. Null for
+ *  albums and hand-typed entries. */
+export function loggedTrack(id: string): { albumId: string; trackId: number } | null {
+  const match = /^itrack-(\d+)-(\d+)$/.exec(id);
+  return match ? { albumId: `itunes-${match[1]}`, trackId: Number(match[2]) } : null;
+}
+
 /** Build a journal-ready Album the listener typed in themselves. The caller
  *  owns the id (stable while the form is open), and artwork is the optional
  *  cover they picked from their device. */

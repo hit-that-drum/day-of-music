@@ -1,5 +1,6 @@
 // day-detail.tsx — Day Detail modal: deep-dive into one day's album.
-// Tabs: Tracklist · Journal · Info. Rating updates instantly; note commits on blur.
+// Tabs: Tracklist (detail-tracklist.tsx — it can switch the entry between an
+// album and its tracks) · Journal. Rating updates instantly; the note on Save.
 
 "use client";
 
@@ -24,6 +25,7 @@ import { RatingInput } from "@/components/day-of-music/rating-input";
 import { Button, IconButton } from "@/components/day-of-music/atoms";
 import { Modal } from "@/components/day-of-music/modal";
 import { DayPicker, SwapConfirm } from "@/components/day-of-music/day-picker";
+import { DetailTracklist } from "@/components/day-of-music/detail-tracklist";
 
 type Tab = "tracklist" | "journal";
 
@@ -44,30 +46,30 @@ type DayDetailProps = {
   onEdit: (album: Album) => void;
   /** Swap which album is logged on this day (reopens search, keeps the date). */
   onReplace: (album: Album) => void;
+  /** Make `to` this day's entry instead of `from` — another track of its
+   *  album, or the album a track is on (the Tracklist tab). The app keeps Day
+   *  Detail open on the new entry. */
+  onSwitch: (from: Album, to: Album) => void;
   /** Show the entry logged on `date` instead (the ← / → arrows). */
   onNavigate: (date: string) => void;
 };
 
 type Step = "prev" | "next";
+/** How a panel was reached: a step with an arrow, or a track ↔ album switch. */
+type Arrival = Step | "switch";
 
-type DayDetailPanelProps = Omit<DayDetailProps, "onClose" | "onNavigate"> & {
+type DayDetailPanelProps = Omit<DayDetailProps, "onClose" | "onNavigate" | "onSwitch"> & {
   tab: Tab;
   onTab: (tab: Tab) => void;
   /** The nearest logged days before / after this one; null at either end. */
   prevDate: string | null;
   nextDate: string | null;
   onStep: (step: Step) => void;
-  /** The arrow the step that opened this panel was taken with, if any. */
-  steppedWith: Step | null;
+  onSwitch: (to: Album) => void;
+  /** What replaced the previous panel with this one, if anything: focus goes
+   *  back to the arrow a step was taken with, or to the open tab after a switch. */
+  arrivedBy: Arrival | null;
 };
-
-// Deterministic track time from index so renders are stable (no hydration drift).
-function trackTime(i: number, seed: number): string {
-  const base = ((i * 37 + seed * 13) % 200) + 120; // 2:00–5:20-ish, seconds
-  const m = Math.floor(base / 60);
-  const s = base % 60;
-  return `${m}:${String(s).padStart(2, "0")}`;
-}
 
 // Release date in the listener's country notation (KR → "2024년 10월 14일",
 // US → "October 14, 2024"). Falls back to the year when no full date is known.
@@ -97,24 +99,30 @@ function formatReleased(album: Album, country: string): string {
   return formatDisplayDate(album.releaseDate, country);
 }
 
-export function DayDetail({ onClose, onNavigate, ...entry }: DayDetailProps) {
+export function DayDetail({ onClose, onNavigate, onSwitch, ...entry }: DayDetailProps) {
   const { album } = entry;
   const t = useT();
   const { albumsByDate } = useJournal();
-  // Stepping to another day's entry keeps the modal open — no re-open animation,
-  // the phone sheet stays where it is — and keeps the tab being read. All that
-  // belongs to one entry (drafts, the date picker, a pending remove) lives in
-  // the panel, which is replaced per entry.
+  // Stepping to another day's entry — or switching this day's between an
+  // album and a track — keeps the modal open: no re-open animation, the phone
+  // sheet stays where it is, and the tab being read stays. All that belongs to
+  // one entry (drafts, the date picker, a pending remove) lives in the panel,
+  // which is replaced per entry.
   const [tab, setTab] = useState<Tab>("tracklist");
-  const [steppedWith, setSteppedWith] = useState<Step | null>(null);
+  const [arrivedBy, setArrivedBy] = useState<Arrival | null>(null);
   // The nearest logged days on either side, in the lane the board shows.
   const { prev, next } = adjacentDates(Object.keys(albumsByDate), album.date);
 
   function step(dir: Step) {
     const to = dir === "prev" ? prev : next;
     if (!to) return;
-    setSteppedWith(dir);
+    setArrivedBy(dir);
     onNavigate(to);
+  }
+
+  function switchTo(to: Album) {
+    setArrivedBy("switch");
+    onSwitch(album, to);
   }
 
   return (
@@ -127,7 +135,8 @@ export function DayDetail({ onClose, onNavigate, ...entry }: DayDetailProps) {
         prevDate={prev}
         nextDate={next}
         onStep={step}
-        steppedWith={steppedWith}
+        onSwitch={switchTo}
+        arrivedBy={arrivedBy}
       />
     </Modal>
   );
@@ -147,7 +156,8 @@ function DayDetailPanel({
   prevDate,
   nextDate,
   onStep,
-  steppedWith,
+  onSwitch,
+  arrivedBy,
 }: DayDetailPanelProps) {
   const [note, setNote] = useState(album.note);
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -183,7 +193,6 @@ function DayDetailPanel({
   const t = useT();
   const names = useDateNames();
   const date = parseDate(album.date);
-  const seed = album.tracks.length;
   const noteDirty = note !== album.note;
   const todayKey = fmtDate(today);
 
@@ -214,6 +223,7 @@ function DayDetailPanel({
   const unsaved = noteDirty || (editingInfo && infoDirty);
   const prevRef = useRef<HTMLButtonElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
+  const activeTabRef = useRef<HTMLButtonElement>(null);
   function stepLabel(dir: Step): string {
     if (unsaved) return t("daydetail.saveBeforeStep");
     const to = dir === "prev" ? prevDate : nextDate;
@@ -239,16 +249,22 @@ function DayDetailPanel({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  // A step replaced the panel its arrow was in, so focus would fall to <body>:
-  // put it on the same arrow here — or the other one at either end — to keep
-  // stepping by keyboard. `steppedWith` only changes with a step, which also
-  // mounts a new panel, so this runs once per panel.
+  // A step or a switch replaced the panel focus was in, so it would fall to
+  // <body>. After a step it goes on the same arrow here — or the other one at
+  // either end — to keep stepping by keyboard; after a switch, on the open tab
+  // (the switch's question is gone with the old entry). `arrivedBy` changes
+  // only with one of those, which mounts a new panel; a switch also sets it on
+  // the old panel a moment before, which is harmless.
   useEffect(() => {
-    if (!steppedWith) return;
-    const same = (steppedWith === "prev" ? prevRef : nextRef).current;
-    const other = (steppedWith === "prev" ? nextRef : prevRef).current;
+    if (!arrivedBy) return;
+    if (arrivedBy === "switch") {
+      activeTabRef.current?.focus({ preventScroll: true });
+      return;
+    }
+    const same = (arrivedBy === "prev" ? prevRef : nextRef).current;
+    const other = (arrivedBy === "prev" ? nextRef : prevRef).current;
     (same && !same.disabled ? same : other)?.focus({ preventScroll: true });
-  }, [steppedWith]);
+  }, [arrivedBy]);
 
   // Fill in an iTunes album's tracklist / release date on first open.
   useAlbumEnrichment(album, country, onEnrich);
@@ -350,6 +366,7 @@ function DayDetailPanel({
           {(["tracklist", "journal"] as Tab[]).map((tabId) => (
             <button
               key={tabId}
+              ref={tab === tabId ? activeTabRef : undefined}
               type="button"
               role="tab"
               id={`${tabsId}-${tabId}`}
@@ -369,28 +386,12 @@ function DayDetailPanel({
         </div>
 
         {tab === "tracklist" && (
-          album.tracks.length > 0 ? (
-            <ol className="dom-tracklist" {...panelProps}>
-              {/* Tracklist order is fixed for a given album, so the index is a stable key. */}
-              {album.tracks.map((name, i) => (
-                <li key={i}>
-                  <span className="dom-track-num">{String(i + 1).padStart(2, "0")}</span>
-                  <span className="dom-track-name">{name}</span>
-                  <span className="dom-track-time">{trackTime(i, seed)}</span>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <div className="dom-addflow-empty" {...panelProps}>
-              {album.kind === "track"
-                ? album.albumTitle
-                  ? t("daydetail.singleTrackFrom", { title: album.albumTitle })
-                  : t("daydetail.singleTrack")
-                : album.id.startsWith("itunes-")
-                  ? t("daydetail.loadingTracklist")
-                  : t("daydetail.noTracklist")}
-            </div>
-          )
+          <DetailTracklist
+            album={album}
+            locked={unsaved}
+            onSwitch={onSwitch}
+            panelProps={panelProps}
+          />
         )}
 
         {tab === "journal" && (

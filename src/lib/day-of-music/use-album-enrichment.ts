@@ -14,7 +14,7 @@
 import { useEffect } from "react";
 
 import type { Album } from "@/lib/day-of-music/data";
-import { fetchAlbumDetail } from "@/lib/day-of-music/music-search";
+import { fetchAlbumDetail, loggedTrack } from "@/lib/day-of-music/music-search";
 import { TRACKLIST_VERSION } from "@/lib/day-of-music/music-types";
 
 // Albums already enriched on this page load, per storefront and tracklist
@@ -24,13 +24,6 @@ import { TRACKLIST_VERSION } from "@/lib/day-of-music/music-types";
 // write looped without end. Once per album per load is enough — a reload or a
 // storefront change tries again.
 const enriched = new Set<string>();
-
-/** A single track logged off an album (albumFromTrack's "itrack-<collection
- *  id>-<track id>"): the album to look up, and the track on it. */
-function loggedTrack(id: string): { albumId: string; trackId: number } | null {
-  const match = /^itrack-(\d+)-(\d+)$/.exec(id);
-  return match ? { albumId: `itunes-${match[1]}`, trackId: Number(match[2]) } : null;
-}
 
 export function useAlbumEnrichment(
   album: Album,

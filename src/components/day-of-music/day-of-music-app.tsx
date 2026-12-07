@@ -89,7 +89,15 @@ const guestBannerDismissed = makeSessionFlagStore("dom.guestBanner.dismissed.v1"
 // album later logged on that date won't reopen it. The Add flow always opens
 // on a day — an empty cell's, or the replaced entry's.
 type Overlay =
-  | { kind: "detail"; date: string; albumId: string }
+  | {
+      kind: "detail";
+      date: string;
+      albumId: string;
+      /** The entry the Tracklist just switched away from (track ↔ album). It
+       *  still counts until the journal has the switch — and again if the
+       *  write is rolled back — so Day Detail doesn't close in between. */
+      switchedFrom?: string;
+    }
   | { kind: "add"; date: string; /** Saving replaces this day's entry. */ replaceTarget?: string }
   /** Day Detail's Edit: the Add flow on the entry's days step, album kept. */
   | { kind: "edit"; date: string; albumId: string }
@@ -137,7 +145,13 @@ export function DayOfMusicApp({
   // showing a stale copy.
   const entryOverlay = overlay?.kind === "detail" || overlay?.kind === "edit" ? overlay : null;
   const slotAlbum = entryOverlay ? albumsByDate[entryOverlay.date] : undefined;
-  const entryAlbum = entryOverlay && slotAlbum?.id === entryOverlay.albumId ? slotAlbum : undefined;
+  const entryAlbum =
+    entryOverlay &&
+    slotAlbum &&
+    (slotAlbum.id === entryOverlay.albumId ||
+      (entryOverlay.kind === "detail" && slotAlbum.id === entryOverlay.switchedFrom))
+      ? slotAlbum
+      : undefined;
   const openAlbum = overlay?.kind === "detail" ? entryAlbum : undefined;
   const editAlbum = overlay?.kind === "edit" ? entryAlbum : undefined;
 
@@ -279,6 +293,22 @@ export function DayOfMusicApp({
       });
     },
     [logAlbum, replaceTarget, removeSlot, country, t],
+  );
+
+  // The Tracklist's switch: the day's entry becomes another track of its album
+  // or the album a track is on, keeping the day, rating and note — Replace
+  // album without the Add flow. Day Detail stays open on the new entry.
+  const handleSwitch = useCallback(
+    (from: Album, to: Album) => {
+      logAlbum(to, { dates: [from.date], rating: from.rating, note: from.note });
+      setOverlay({ kind: "detail", date: from.date, albumId: to.id, switchedFrom: from.id });
+      toast.success(
+        t(to.kind === "track" ? "toast.switchedToTrack" : "toast.switchedToAlbum", {
+          title: to.title,
+        }),
+      );
+    },
+    [logAlbum, t],
   );
 
   // Edit: the Add flow on the entry's days step, with its album, rating and
@@ -447,6 +477,7 @@ export function DayOfMusicApp({
           onRemove={handleRemove}
           onEdit={handleEdit}
           onReplace={handleReplace}
+          onSwitch={handleSwitch}
           onNavigate={handleNavigate}
         />
       )}
