@@ -387,7 +387,16 @@ export const MESSAGES = {
   // ── Add flow (log an album) ─────────────────────────────────────────────
   "addflow.modalLabel": { en: "Log an album", ko: "앨범 기록", ja: "アルバムを記録", zh: "记录专辑", es: "Registrar un álbum" },
   "addflow.eyebrow": { en: "log an album", ko: "새 앨범 기록", ja: "アルバムを記録", zh: "记录新专辑", es: "registrar un álbum" },
-  "addflow.step": { en: "Step {step} of 3", ko: "{step}/3 단계", ja: "ステップ {step}/3", zh: "第 {step}/3 步", es: "Paso {step} de 3" },
+  // Editing a logged entry reopens this flow without the album step.
+  "addflow.editModalLabel": { en: "Edit entry", ko: "기록 수정", ja: "記録を編集", zh: "编辑记录", es: "Editar registro" },
+  "addflow.editEyebrow": { en: "edit entry", ko: "기록 수정", ja: "記録を編集", zh: "编辑记录", es: "editar registro" },
+  "addflow.step": {
+    en: "Step {step} of {total}",
+    ko: "{step}/{total} 단계",
+    ja: "ステップ {step}/{total}",
+    zh: "第 {step}/{total} 步",
+    es: "Paso {step} de {total}",
+  },
   "addflow.findLabel": { en: "Find an album", ko: "앨범 찾기", ja: "アルバムを探す", zh: "查找专辑", es: "Buscar un álbum" },
   "addflow.searchPlaceholder": {
     en: "Title, artist, or paste an Apple Music link…",
@@ -476,6 +485,28 @@ export const MESSAGES = {
     zh: "已选 {count} 天",
     es: "{count} días seleccionados",
   },
+  // Under the days step, before a save overwrites anything.
+  "addflow.willSwap": {
+    en: "Swaps places with 〈{title}〉 on {date}",
+    ko: "{date}의 〈{title}〉하고 자리를 바꿔요",
+    ja: "{date}の〈{title}〉と入れ替えます",
+    zh: "将与 {date} 的〈{title}〉交换位置",
+    es: "Se intercambia con 〈{title}〉 del {date}",
+  },
+  "addflow.willReplaceOne": {
+    en: "〈{title}〉 on {date} will be replaced",
+    ko: "{date}의 〈{title}〉 기록은 이 기록으로 바뀌어요",
+    ja: "{date}の〈{title}〉はこの記録に置き換わります",
+    zh: "{date} 的〈{title}〉将被替换",
+    es: "〈{title}〉 del {date} se reemplazará",
+  },
+  "addflow.willReplaceMany": {
+    en: "{count} of these days already have an entry — saving replaces them",
+    ko: "선택한 날 중 {count}일은 이미 기록이 있어 이 기록으로 바뀌어요",
+    ja: "選んだ日のうち{count}日は記録があり、保存すると置き換わります",
+    zh: "所选日期中有 {count} 天已有记录，保存后将被替换",
+    es: "{count} de estos días ya tienen un registro: al guardar se reemplazan",
+  },
   "addflow.yourRating": { en: "Your rating", ko: "나의 별점", ja: "あなたの評価", zh: "你的评分", es: "Tu valoración" },
   "addflow.notePlaceholder": {
     en: "A line you'll want to remember…",
@@ -485,6 +516,7 @@ export const MESSAGES = {
     es: "Una línea que querrás recordar…",
   },
   "addflow.saveEntry": { en: "Save entry", ko: "기록 저장", ja: "記録を保存", zh: "保存记录", es: "Guardar registro" },
+  "addflow.saveChanges": { en: "Save changes", ko: "변경 사항 저장", ja: "変更を保存", zh: "保存更改", es: "Guardar cambios" },
   "addflow.pickTrack": {
     en: "Log the album, or pick a track",
     ko: "앨범 기록 또는 트랙 선택",
@@ -531,6 +563,14 @@ export const MESSAGES = {
   "daydetail.saveInfo": { en: "Save info", ko: "정보 저장", ja: "情報を保存", zh: "保存信息", es: "Guardar info" },
   "daydetail.released": { en: "Released", ko: "발매일", ja: "リリース日", zh: "发行", es: "Lanzamiento" },
   "daydetail.reviseInfo": { en: "Revise info", ko: "정보 수정", ja: "情報を編集", zh: "修改信息", es: "Editar info" },
+  "daydetail.edit": { en: "Edit", ko: "수정", ja: "編集", zh: "编辑", es: "Editar" },
+  "daydetail.saveBeforeEdit": {
+    en: "Save your note or info first",
+    ko: "메모나 정보를 먼저 저장해 주세요",
+    ja: "先にメモや情報を保存してください",
+    zh: "请先保存备注或信息",
+    es: "Guarda primero la nota o la info",
+  },
   "daydetail.replaceAlbum": { en: "Replace album", ko: "앨범 교체", ja: "アルバムを差し替え", zh: "替换专辑", es: "Reemplazar álbum" },
   "daydetail.removeConfirm": { en: "Remove from this day?", ko: "이 날에서 삭제할까요?", ja: "この日から削除しますか？", zh: "从这一天移除？", es: "¿Quitar de este día?" },
   "daydetail.swapConfirm": { en: "Swap with 〈{title}〉 on {date}?", ko: "{date}의 〈{title}〉하고 자리를 바꿀까요?", ja: "{date}の〈{title}〉と入れ替えますか？", zh: "与 {date} 的〈{title}〉交换？", es: "¿Intercambiar con 〈{title}〉 del {date}?" },
@@ -823,6 +863,7 @@ export const MESSAGES = {
   "toast.removeFailed": { en: "Couldn't remove it — it's back on the board", ko: "삭제하지 못했어요 — 보드에 다시 표시했어요", ja: "削除できませんでした — ボードに戻しました", zh: "无法移除——已恢复到看板上", es: "No se pudo quitar: vuelve a estar en el tablero" },
 
   // ── Toasts (move / swap from Day Detail) ───────────────────────────────
+  "toast.updated": { en: "Entry updated", ko: "기록을 수정했어요", ja: "記録を更新しました", zh: "记录已更新", es: "Registro actualizado" },
   "toast.moved": { en: "Moved to {date}", ko: "{date}로 옮겼어요", ja: "{date}に移動しました", zh: "已移到 {date}", es: "Movido al {date}" },
   "toast.swapped": { en: "Swapped with 〈{title}〉 · now on {date}", ko: "〈{title}〉하고 자리를 바꿨어요 · {date}", ja: "〈{title}〉と入れ替えました · {date}", zh: "已与〈{title}〉交换 · {date}", es: "Intercambiado con 〈{title}〉 · ahora el {date}" },
   "toast.moveFailed": { en: "Couldn't move it — check the board", ko: "옮기지 못했어요 — 보드를 확인해 주세요", ja: "移動できませんでした — ボードを確認してください", zh: "无法移动 — 请检查日历", es: "No se pudo mover — revisa el tablero" },

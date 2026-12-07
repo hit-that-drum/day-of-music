@@ -268,6 +268,12 @@
   border-top: 1px solid var(--lineSoft);
   flex-wrap: wrap;
 }
+/* Edit + Replace album on the left; Remove (or its confirm) stays right. */
+.dom-detail-actions-main {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
 .dom-confirm {
   display: inline-flex;
   align-items: center;
