@@ -2,11 +2,20 @@
 // Embeds the real web fonts (resolved to data URLs, handed to html-to-image) so
 // the saved image matches the on-screen layout exactly; falls back to skipping
 // fonts if they can't be fetched, so the save never hard-fails.
+//
+// html-to-image only draws the card's boxes and text. The covers are drawn onto
+// its canvas afterwards, from the pictures already on screen (drawCovers).
+// Left to html-to-image, each one is downloaded again and nested in an SVG:
+// WebKit may report that SVG as loaded before the pictures inside it are
+// decoded, leaving covers blank, and a single failed download rejected the
+// whole export — for good, since the library caches the failure.
 
-import { toPng } from "html-to-image";
+import { toCanvas } from "html-to-image";
 
+import { exportPixelRatio, coverCrop } from "@/lib/day-of-music/export-geometry";
 import { POSTER_WIDTH } from "@/lib/day-of-music/poster-size";
 import { googleFontsHref } from "@/lib/day-of-music/appearance";
+import { withTimeout } from "@/lib/supabase/client";
 
 // The reference export width — matches --dom-modal-w (the poster's full-size
 // desktop layout). Every export is rendered at this width so the saved image is
@@ -29,7 +38,7 @@ const EXPORT_WIDTH = POSTER_WIDTH;
 // unicode-range against the characters on the card, which drops the cyrillic /
 // greek / vietnamese subsets Google ships alongside latin. A typical poster
 // ends up with a handful of files, and both caches below are module-level, so
-// the second toPng pass and every later export re-use them.
+// the second render pass and every later export re-use them.
 
 const fontCssCache = new Map<string, string>();
 const fontFileCache = new Map<string, string>();
@@ -144,9 +153,87 @@ function untransformedAncestor(from: HTMLElement | null): HTMLElement | null {
   return el;
 }
 
+/** How long to wait for covers that are still loading when Save is pressed, and
+ *  for one render pass — html-to-image never settles if the browser refuses to
+ *  decode its SVG. */
+const COVERS_TIMEOUT_MS = 10_000;
+const RENDER_TIMEOUT_MS = 20_000;
+
+const isLoaded = (img: HTMLImageElement) => img.complete && img.naturalWidth > 0;
+
+/** Wait until every cover in `node` has loaded. One that can't leaves the DOM on
+ *  its own (ArtworkImage swaps in the typographic tile), so this looks at the
+ *  live node each time instead of at a list taken up front. */
+async function coversSettled(node: HTMLElement): Promise<void> {
+  const deadline = Date.now() + COVERS_TIMEOUT_MS;
+  while (![...node.querySelectorAll("img")].every(isLoaded) && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+type CoverSlot = { picture: HTMLImageElement; box: HTMLElement };
+
+/** Swap every <img> in the clone for an empty box of the same size, paired with
+ *  the on-screen picture that belongs there. */
+function takeCovers(node: HTMLElement, clone: HTMLElement): CoverSlot[] {
+  const pictures = [...node.querySelectorAll("img")];
+  return [...clone.querySelectorAll("img")].map((img, i) => {
+    const box = document.createElement("div");
+    box.style.cssText = img.style.cssText;
+    // Nothing behind a picture that will be drawn: the cover's own colour would
+    // rim it, most visibly around rounded corners.
+    if (isLoaded(pictures[i])) box.style.background = "none";
+    img.replaceWith(box);
+    return { picture: pictures[i], box };
+  });
+}
+
+/** Draw each picture into its box, cropped like `object-fit: cover` and rounded
+ *  like the cover around it. */
+function drawCovers(canvas: HTMLCanvasElement, clone: HTMLElement, covers: CoverSlot[]) {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("no 2d canvas");
+  const card = clone.getBoundingClientRect();
+  const scale = canvas.width / card.width;
+  // Whole canvas pixels, as the browser snaps the boxes around it — a fractional
+  // edge would leave a hairline of the background showing.
+  const snap = (cssPx: number) => Math.round(cssPx * scale);
+  ctx.imageSmoothingQuality = "high";
+  for (const { picture, box } of covers) {
+    if (!isLoaded(picture)) continue; // its box keeps the cover's own colour
+    const rect = box.getBoundingClientRect();
+    const x = snap(rect.left - card.left);
+    const y = snap(rect.top - card.top);
+    const w = snap(rect.right - card.left) - x;
+    const h = snap(rect.bottom - card.top) - y;
+    const cover = box.closest(".dom-cover");
+    const radius = cover ? parseFloat(getComputedStyle(cover).borderTopLeftRadius) || 0 : 0;
+    const crop = coverCrop(picture.naturalWidth, picture.naturalHeight, w, h);
+    ctx.save();
+    if (radius && ctx.roundRect) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, radius * scale);
+      ctx.clip();
+    }
+    ctx.drawImage(picture, crop.x, crop.y, crop.w, crop.h, x, y, w, h);
+    ctx.restore();
+  }
+}
+
+function canvasToPng(canvas: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((resolve, reject) =>
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error("canvas export failed"))),
+      "image/png",
+    ),
+  );
+}
+
 /** Download `node` as a PNG. Resolves true once the download is triggered and
  *  false if rendering failed — the caller tells the user (in their language). */
 export async function saveCardAsImage(node: HTMLElement, filename: string): Promise<boolean> {
+  await coversSettled(node);
+
   // Render the poster on an off-screen stage locked to the reference width. The
   // stage hangs off the node's own ancestry, so the clone stays inside the
   // themed .dom-root subtree and inherits every CSS var (--panel, --line, the
@@ -161,6 +248,7 @@ export async function saveCardAsImage(node: HTMLElement, filename: string): Prom
   const clone = node.cloneNode(true) as HTMLElement;
   clone.style.width = `${EXPORT_WIDTH}px`;
   clone.style.maxWidth = "none";
+  const covers = takeCovers(node, clone);
   stage.appendChild(clone);
   parent.appendChild(stage);
 
@@ -181,19 +269,25 @@ export async function saveCardAsImage(node: HTMLElement, filename: string): Prom
       /* fonts API unavailable — continue */
     }
     const opts = {
-      pixelRatio: 2,
-      cacheBust: true,
+      pixelRatio: exportPixelRatio(clone.offsetWidth, clone.offsetHeight),
       ...(fontEmbedCSS ? { fontEmbedCSS } : { skipFonts: true }),
     };
+    const render = () => withTimeout(toCanvas(clone, opts), RENDER_TIMEOUT_MS, "poster render");
     // First pass warms the clone's styles + decoded fonts; the second pass then
     // measures and rasterizes consistently. This is the documented html-to-image
     // workaround for first-render text drift (clipping / overlap).
-    await toPng(clone, opts);
-    const dataUrl = await toPng(clone, opts);
+    const warmUp = await render();
+    warmUp.width = 0; // hand its memory back before the second canvas (iOS)
+    const canvas = await render();
+    drawCovers(canvas, clone, covers);
+    // A blob rather than a data: URL — a month poster runs to several MB.
+    const url = URL.createObjectURL(await canvasToPng(canvas));
     const link = document.createElement("a");
     link.download = filename;
-    link.href = dataUrl;
+    link.href = url;
     link.click();
+    // Safari reads the blob after click() returns, so it can't be revoked here.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
     return true;
   } catch {
     return false;

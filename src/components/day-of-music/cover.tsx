@@ -7,6 +7,7 @@ import type { CSSProperties } from "react";
 
 import { artworkAt, artworkSrcSet } from "@/lib/day-of-music/artwork-size";
 import type { Album } from "@/lib/day-of-music/data";
+import { ArtworkImage } from "@/components/day-of-music/artwork-image";
 
 const NATIVE = 240;
 
@@ -23,8 +24,8 @@ type CoverProps = {
    *  as is — Day Detail and the Best-of champion want the full size. */
   sizes?: string;
   /** Load real artwork at this one width instead, with no srcset: for covers
-   *  exported as a PNG (the share posters), since html-to-image reads `src` and
-   *  drops any srcset (see save-card.ts). */
+   *  exported as a PNG (the share posters), which need the export's resolution
+   *  however small the preview is shown (see save-card.ts). */
   artworkWidth?: number;
 };
 
@@ -46,24 +47,26 @@ export function Cover({ album, size = 240, sizes, artworkWidth }: CoverProps) {
   const srcSet =
     artworkUrl && shownAt && !artworkWidth ? artworkSrcSet(artworkUrl) : undefined;
 
-  // Real artwork (e.g. iTunes search results) wins over the typographic tile.
-  const inner = artworkUrl ? (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={src}
-      srcSet={srcSet}
-      sizes={srcSet ? shownAt : undefined}
-      alt={`${title} — ${artist}`}
-      width={NATIVE}
-      height={NATIVE}
-      // anonymous CORS keeps the canvas untainted for html-to-image export
-      crossOrigin="anonymous"
-      style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
-    />
-  ) : (
-    renderStyle(style, args)
-  );
   const useFluid = size === "100%";
+
+  const tile = (
+    <div
+      className="dom-cover-inner"
+      style={{
+        width: NATIVE,
+        height: NATIVE,
+        background: bg,
+        color: fg,
+        position: "absolute",
+        top: 0,
+        left: 0,
+        transformOrigin: "0 0",
+        transform: `scale(calc(100cqw / ${NATIVE}px))`,
+      }}
+    >
+      {renderStyle(style, args)}
+    </div>
+  );
 
   return (
     <div
@@ -87,22 +90,22 @@ export function Cover({ album, size = 240, sizes, artworkWidth }: CoverProps) {
         borderRadius: "var(--coverRadius, 0px)",
       }}
     >
-      <div
-        className="dom-cover-inner"
-        style={{
-          width: NATIVE,
-          height: NATIVE,
-          background: bg,
-          color: fg,
-          position: "absolute",
-          top: 0,
-          left: 0,
-          transformOrigin: "0 0",
-          transform: `scale(calc(100cqw / ${NATIVE}px))`,
-        }}
-      >
-        {inner}
-      </div>
+      {/* Real artwork (e.g. iTunes search results) wins over the tile. It fills
+          the box directly instead of riding in the scaled tile: that transform
+          divides a length by a length, which Safari before 18.2 rejects — the
+          picture then stayed 240px wide whatever the size of its box. */}
+      {src ? (
+        <ArtworkImage
+          src={src}
+          srcSet={srcSet}
+          sizes={srcSet ? shownAt : undefined}
+          alt={`${title} — ${artist}`}
+          background={bg}
+          fallback={tile}
+        />
+      ) : (
+        tile
+      )}
     </div>
   );
 }
